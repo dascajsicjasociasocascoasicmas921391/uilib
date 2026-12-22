@@ -1,0 +1,187 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local UI = {}
+local C = {bg = Color3.fromRGB(25,26,40), panel = Color3.fromRGB(35,36,56),
+    tile = Color3.fromRGB(48,49,73), accent = Color3.fromRGB(141,121,240),
+    text = Color3.fromRGB(240,240,249), muted = Color3.fromRGB(182,181,207)}
+local function create(class, parent, props)
+    local o = Instance.new(class)
+    for key, value in pairs(props or {}) do o[key] = value end
+    o.Parent = parent
+    return o
+end
+local function round(obj, radius)
+    create("UICorner", obj, {CornerRadius = UDim.new(0, radius or 7)})
+    return obj
+end
+local function label(parent, title, size)
+    return create("TextLabel", parent, {Text = title or "", Font = Enum.Font.GothamMedium,
+        TextColor3 = C.text, TextSize = size or 13, BackgroundTransparency = 1,
+        TextXAlignment = Enum.TextXAlignment.Left})
+end
+local function button(parent, text, callback, props)
+    local p = props or {}
+    local b = round(create("TextButton", parent, {Text = text, Font = Enum.Font.GothamSemibold,
+        TextSize = p.TextSize or 12, TextColor3 = p.TextColor3 or C.text,
+        BackgroundColor3 = p.BackgroundColor3 or C.tile, BorderSizePixel = 0,
+        AutoButtonColor = true, Size = p.Size or UDim2.new(1,0,0,35)}))
+    b.Activated:Connect(function()
+        if callback then
+            local ok, err = pcall(callback)
+            if not ok then warn("ItemStacker UI callback error:",err) end
+        end
+    end)
+    return b
+end
+local function bounds(obj, p)
+    if not obj or not obj.Visible then return false end
+    local a, s = obj.AbsolutePosition, obj.AbsoluteSize
+    return p.X >= a.X and p.X <= a.X+s.X and p.Y >= a.Y and p.Y <= a.Y+s.Y
+end
+
+function UI.new(settings)
+    settings = settings or {}
+    local parent = settings.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
+    local old = parent:FindFirstChild("ItemStackerHostedUI")
+    if old then old:Destroy() end
+    local screen = create("ScreenGui", parent, {Name="ItemStackerHostedUI", ResetOnSpawn=false,
+        DisplayOrder=50, ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+    local panel = round(create("Frame", screen, {Name="Main", BackgroundColor3=C.bg,
+        BorderSizePixel=0, Position=UDim2.new(0,25,0.5,-227), Size=UDim2.fromOffset(366,455)}), 10)
+    local header = round(create("Frame", panel, {Size=UDim2.new(1,0,0,46), BackgroundColor3=C.panel,
+        BorderSizePixel=0}),10)
+    local heading = label(header, settings.Title or "Item Stacker", 16)
+    heading.Position, heading.Size = UDim2.fromOffset(15,5), UDim2.new(1,-68,0,34)
+    heading.Font = Enum.Font.GothamBold
+    local hide = button(header, "−", function() panel.Visible=false end,
+        {Size=UDim2.fromOffset(33,29),BackgroundColor3=C.tile,TextSize=18})
+    hide.Position = UDim2.new(1,-40,0,8)
+    local open = button(screen, "UI", function() panel.Visible=not panel.Visible end,
+        {Size=UDim2.fromOffset(39,32),BackgroundColor3=C.accent})
+    open.Position = UDim2.fromOffset(6,6)
+    local tabbar = create("Frame", panel, {Position=UDim2.fromOffset(10,55),
+        Size=UDim2.new(1,-20,0,33),BackgroundTransparency=1})
+    create("UIListLayout",tabbar,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5)})
+    local pages = create("Frame", panel, {Position=UDim2.fromOffset(10,95),
+        Size=UDim2.new(1,-20,1,-106),BackgroundTransparency=1,ClipsDescendants=true})
+    local window, tabs, active = {}, {}, nil
+    local dragStart, frameStart, dragging
+    header.InputBegan:Connect(function(key)
+        if key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch then
+            dragging, dragStart, frameStart = true, key.Position, panel.Position
+        end
+    end)
+    local moving = UIS.InputChanged:Connect(function(key)
+        if dragging and (key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch) then
+            local delta = key.Position-dragStart
+            panel.Position=UDim2.new(frameStart.X.Scale,frameStart.X.Offset+delta.X,
+                frameStart.Y.Scale,frameStart.Y.Offset+delta.Y)
+        end
+    end)
+    local stopped=UIS.InputEnded:Connect(function(key)
+        if key.UserInputType==Enum.UserInputType.MouseButton1 or key.UserInputType==Enum.UserInputType.Touch then dragging=false end
+    end)
+    screen.Destroying:Connect(function() moving:Disconnect(); stopped:Disconnect() end)
+    function window:Toggle() panel.Visible=not panel.Visible end
+    function window:IsOver(position)
+        if not screen.Parent or not screen.Enabled then return false end
+        local inset=GuiService:GetGuiInset()
+        -- Account for both inset-relative and screen-absolute pointer coordinates.
+        return bounds(open,position) or bounds(open,position-inset)
+            or bounds(panel,position) or bounds(panel,position-inset)
+    end
+    function window:Destroy() screen:Destroy() end
+    function window:Tab(name)
+        local index=#tabs+1
+        local tabButton=button(tabbar,name,function()
+            active=index
+            for n,t in ipairs(tabs) do
+                t.page.Visible=n==active
+                t.button.BackgroundColor3=n==active and C.accent or C.tile
+            end
+        end,{Size=UDim2.new(1/3,-4,1,0)})
+        local scroll=create("ScrollingFrame",pages,{Size=UDim2.fromScale(1,1),Visible=index==1,
+            BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,
+            ScrollBarImageColor3=C.accent,AutomaticCanvasSize=Enum.AutomaticSize.Y,
+            CanvasSize=UDim2.fromOffset(0,0)})
+        create("UIListLayout",scroll,{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder})
+        create("UIPadding",scroll,{PaddingTop=UDim.new(0,3),PaddingBottom=UDim.new(0,10),
+            PaddingLeft=UDim.new(0,2),PaddingRight=UDim.new(0,7)})
+        tabs[index]={button=tabButton,page=scroll}
+        active=active or index
+        tabButton.BackgroundColor3=index==active and C.accent or C.tile
+        local tab={}
+        function tab:Text(title,content)
+            local card=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,65),BackgroundColor3=C.panel,
+                BorderSizePixel=0}))
+            local head=label(card,title,12)
+            head.Font=Enum.Font.GothamBold
+            head.Position,head.Size=UDim2.fromOffset(10,5),UDim2.new(1,-20,0,18)
+            local body=label(card,content or "",11)
+            body.TextColor3=C.muted
+            body.TextWrapped=true
+            body.TextYAlignment=Enum.TextYAlignment.Top
+            body.Position,body.Size=UDim2.fromOffset(10,24),UDim2.new(1,-20,1,-28)
+            return {Set=function(_,newTitle,newContent)
+                head.Text=tostring(newTitle or title)
+                body.Text=tostring(newContent or "")
+            end}
+        end
+        function tab:Button(title,callback)
+            return button(scroll,title,callback)
+        end
+        function tab:Toggle(title,value,callback)
+            local row=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,38),BackgroundColor3=C.panel,
+                BorderSizePixel=0}))
+            local text=label(row,title,12)
+            text.Position,text.Size=UDim2.fromOffset(10,3),UDim2.new(1,-68,1,-6)
+            local enabled=value==true
+            local switch=button(row,"",nil,{Size=UDim2.fromOffset(41,25)})
+            switch.Position=UDim2.new(1,-48,0,6)
+            local control={}
+            function control:Set(v,silent)
+                enabled=v==true
+                switch.Text=enabled and "ON" or "OFF"
+                switch.BackgroundColor3=enabled and C.accent or C.tile
+                if not silent and callback then callback(enabled) end
+            end
+            switch.Activated:Connect(function() control:Set(not enabled) end)
+            control:Set(enabled,true)
+            return control
+        end
+        function tab:Number(title,value,min,max,callback,allowBlank)
+            local row=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,42),BackgroundColor3=C.panel,
+                BorderSizePixel=0}))
+            local text=label(row,title,12)
+            text.Position,text.Size=UDim2.fromOffset(10,3),UDim2.new(1,-172,1,-6)
+            local field=round(create("TextBox",row,{Size=UDim2.fromOffset(54,27),Position=UDim2.new(1,-96,0,7),
+                BackgroundColor3=C.bg,TextColor3=C.text,PlaceholderText=allowBlank and "All" or "0",
+                Text="",Font=Enum.Font.GothamMedium,TextSize=12,ClearTextOnFocus=false,BorderSizePixel=0}),4)
+            local minus=button(row,"−",nil,{Size=UDim2.fromOffset(29,27)})
+            minus.Position=UDim2.new(1,-130,0,7)
+            local plus=button(row,"+",nil,{Size=UDim2.fromOffset(29,27)})
+            plus.Position=UDim2.new(1,-35,0,7)
+            local current=value
+            local control={}
+            function control:Set(v,silent)
+                local n=tonumber(v)
+                if not n and allowBlank then current=nil; field.Text=""
+                else
+                    if not n or n~=n then n=tonumber(current) or min or 0 end
+                    current=math.clamp(n,min or -math.huge,max or math.huge)
+                    field.Text=tostring(current)
+                end
+                if not silent and callback then callback(current) end
+            end
+            field.FocusLost:Connect(function() control:Set(field.Text) end)
+            minus.Activated:Connect(function() control:Set((current or 0)-1) end)
+            plus.Activated:Connect(function() control:Set((current or 0)+1) end)
+            control:Set(value,true)
+            return control
+        end
+        return tab
+    end
+    return window
+end
+return UI

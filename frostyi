@@ -8,11 +8,18 @@ local panelColour = rgb(33, 34, 55)
 local activeColour = rgb(134, 117, 252)
 local activeHover = rgb(178, 166, 255)
 local passiveHover = rgb(226, 222, 255)
-local lineColour = rgb(72, 74, 106)          -- hairlines and panel edges
+local lineColour = rgb(72, 74, 106)
 local titleColour = rgb(244, 245, 255)
+
 UILib.Theme = {Dark=dark, Tile=tile, Ink=ink, Idle=idle, Soft=soft,
     Selected=selected, Light=light, Muted=muted, Line=lineColour,
     Toolbar=toolbarColour, Panel=panelColour, Active=activeColour}
+
+-- Get services safely
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 
 function UILib.Create(class, parent, props)
     local obj = Instance.new(class)
@@ -21,7 +28,6 @@ function UILib.Create(class, parent, props)
     return obj
 end
 
--- Bigger panels read better with a wider radius; small cells need a tighter one.
 local function radiusFor(w, h)
     local edge = math.min(w, h)
     if edge >= 200 then return 10 end
@@ -38,14 +44,12 @@ function UILib.Element(parent, x, y, w, h, label, button)
     if parent:IsA("GuiObject") then obj.ZIndex = parent.ZIndex + 1 end
     UILib.Create("UICorner", obj, {CornerRadius=UDim.new(0, radiusFor(w, h))})
     if label then
-        -- Medium for values and labels, bold only where it has to shout.
         obj.Text, obj.Font = label, Enum.Font.GothamMedium
         obj.TextColor3, obj.TextSize = ink, 13
     end
     return obj
 end
 
--- A one-pixel edge, so a panel separates from the world without a brighter fill.
 function UILib.Edge(obj, colour, transparency)
     local stroke = UILib.Create("UIStroke", obj, {
         Color = colour or lineColour, Thickness = 1,
@@ -60,7 +64,6 @@ function UILib.TextBox(parent, props, corner)
     return box
 end
 
--- The original icon strokes are little rotated UI frames, not image assets.
 function UILib.Icon(parent, x, y, paths, colour, weight)
     weight = weight or 1.6
     for _, path in ipairs(paths) do
@@ -94,12 +97,14 @@ end
 local iconPaths = {{{4, 4, 20, 20}, {20, 4, 4, 20}},{{3, 3, 21, 3, 21, 21, 3, 21, 3, 3}, {9, 3, 9, 21}, {15, 3, 15, 21}, {3, 9, 21, 9}, {3, 15, 21, 15}},{{5, 10, 19, 10, 19, 21, 5, 21, 5, 10}, {7.5, 10, 7.5, 7, 8.5, 4, 10, 3, 14, 3, 15.5, 4, 16.5, 7, 16.5, 10}, {12, 14, 12, 17}},{{3, 6, 21, 6}, {9, 3, 15, 3}, {6, 10, 6, 21, 18, 21, 18, 10}, {10, 11, 10, 17}, {14, 11, 14, 17}},{{3, 7, 12, 2.5, 21, 7, 21, 17, 12, 21.5, 3, 17, 3, 7, 12, 11.5, 21, 7}, {12, 11.5, 12, 21}},{{3, 10, 5, 6, 8, 4, 12, 3, 16, 4, 20, 8}, {20, 3, 20, 8, 15, 8}, {21, 14, 19, 18, 16, 20, 12, 21, 8, 20, 4, 16}, {4, 21, 4, 16, 9, 16}},{{4, 3, 20, 14, 13, 14, 9, 21, 4, 3}, {6, 6, 16, 13, 9, 10, 9, 17, 7, 9}, {9, 11, 13, 13, 10, 14}},{{3, 12, 3, 17, 10, 21, 10, 14, 3, 11}, {21, 12, 21, 17, 14, 21, 14, 14, 21, 11}, {2, 9, 6, 5, 10, 8, 6, 11, 2, 9}, {22, 9, 18, 5, 14, 8, 18, 11, 22, 9}, {12, 8, 12, 2}, {9, 5, 12, 2, 15, 5}, {5, 14, 8, 16, 8, 19, 5, 16}, {19, 14, 16, 16, 16, 19, 19, 16}},{{4, 3, 20, 3, 20, 9, 4, 9, 4, 3}, {4, 15, 20, 15, 20, 21, 4, 21, 4, 15}, {7, 6, 10, 6}, {7, 18, 10, 18}},{{3, 8, 14, 8, 14, 18, 3, 18, 3, 8}, {14, 12, 19, 12, 22, 16, 22, 18, 14, 18}, {6, 18, 6, 21}, {18, 18, 18, 21}},{{3, 7, 12, 3, 21, 7, 12, 11, 3, 7}, {3, 12, 12, 16, 21, 12}, {3, 17, 12, 21, 21, 17}}}
 local iconWeights = {2.7, 2.2, 2.4, 2.4, 2.1, 2.5, 2.4, 2.2, 2.7, 2.4, 2.5}
 local iconNames = {"Hide", "Grid", "Lock", "Clear", "View", "Rotate", "Move", "Unbox", "Multi", "Truck", "Stack"}
+
 UILib.Icons = {}
 UILib.IconWeights = {}
 for i, name in ipairs(iconNames) do
     UILib.Icons[name] = iconPaths[i]
     UILib.IconWeights[name] = iconWeights[i]
 end
+
 function UILib.RegisterIcon(name, paths, weight)
     assert(type(name)=="string" and type(paths)=="table", "RegisterIcon(name, paths, weight)")
     UILib.Icons[name] = paths
@@ -109,7 +114,6 @@ end
 function UILib.ToolbarButton(parent, slot, label, icon, weight)
     local paths = type(icon)=="string" and UILib.Icons[icon] or icon
     assert(type(paths)=="table", "Unknown icon: " .. tostring(icon))
-    -- A rounded well behind each icon, hidden until you point at it.
     local well = UILib.Element(parent, 4 + (slot-1)*34, 2, 34, 32, "", true)
     well.Name, well.BackgroundColor3 = label .. "Well", selected
     well.BackgroundTransparency = 1
@@ -143,7 +147,6 @@ Button.__index = Button
 
 local function paintButton(control)
     if not control.Instance.Parent then return end
-    -- The icon strokes are the button's "ink": accent when on, pale when off.
     local color = control.Selected and activeColour or rgb(246,246,253)
     if control.Hovered then color = control.Selected and activeHover or passiveHover end
     if not control.Enabled or control.Window.Busy then color = rgb(112,114,142) end
@@ -158,16 +161,19 @@ function Button:SetSelected(value)
     paintButton(self)
     return self
 end
+
 function Button:SetEnabled(value)
     self.Enabled = value == true
     self.Instance.Active = self.Enabled
     paintButton(self)
     return self
 end
+
 function Button:SetTooltip(value)
     self.Tooltip = tostring(value or "")
     return self
 end
+
 function Button:Destroy()
     self.Instance:Destroy()
 end
@@ -186,6 +192,7 @@ function Window:Button(config, callback)
     self.Toolbar.Size = px(8 + #self.Buttons*34,40)
     b:SetAttribute("Selected", control.Selected)
     paintButton(control)
+    
     b.MouseEnter:Connect(function()
         if not control.Enabled or self.Busy then return end
         control.Hovered = true
@@ -194,6 +201,7 @@ function Window:Button(config, callback)
         self.Tip.Text = control.Tooltip
         self.Tip.Visible, self.Hint.Visible = true, false
     end)
+    
     b.MouseLeave:Connect(function()
         control.Hovered = false
         well.BackgroundTransparency = 1
@@ -203,6 +211,7 @@ function Window:Button(config, callback)
             self.Hint.Visible = os.clock() < self.HintExpires
         end
     end)
+    
     b.Activated:Connect(function()
         if not control.Enabled or self.Busy then return end
         if control.Toggle then control:SetSelected(not control.Selected) end
@@ -214,6 +223,7 @@ function Window:Button(config, callback)
     end)
     return control
 end
+
 Window.CreateButton = Window.Button
 Window.AddButton = Window.Button
 
@@ -226,31 +236,37 @@ function Window:Status(message, duration)
         if self.Gui.Parent and self.HintExpires == expires then self.Hint.Visible = false end
     end)
 end
+
 function Window:SetBusy(value)
     self.Busy = value == true
     for _, b in ipairs(self.Buttons) do paintButton(b) end
 end
+
 function Window:SetVisible(value)
     self.Gui.Enabled = value == true
     return self
 end
+
 function Window:Toggle()
     self.Gui.Enabled = not self.Gui.Enabled
     return self.Gui.Enabled
 end
+
 function Window:Destroy()
     self.Gui:Destroy()
 end
+
 function Window:SetScale(value)
     self.Scale.Scale=math.clamp(tonumber(value) or 1, .25, 4)
 end
+
 function Window:SetPosition(value)
     self.Toolbar.Position = value
 end
 
 function UILib:CreateWindow(config)
     config = config or {}
-    local parent = config.Parent or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    local parent = config.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
     local gui = UILib.Create("ScreenGui", parent, {Name=config.Name or "IconBarUI",
         ResetOnSpawn=false, DisplayOrder=config.DisplayOrder or 12,
         ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
@@ -264,17 +280,22 @@ function UILib:CreateWindow(config)
     hint.Visible,tip.Visible=false,false
     local window = setmetatable({Gui=gui,Toolbar=bar,Scale=scale,Hint=hint,Tip=tip,
         HintExpires=0,Buttons={},Busy=false,Connections={}},Window)
+    
     if config.ToggleKey then
-        local conn=game:GetService("UserInputService").InputBegan:Connect(function(key,processed)
+        local conn=UserInputService.InputBegan:Connect(function(key,processed)
             if not processed and key.KeyCode == config.ToggleKey then window:Toggle() end
         end)
         window.Connections[#window.Connections+1]=conn
     end
+    
     gui.Destroying:Connect(function()
-        for _,conn in ipairs(window.Connections) do conn:Disconnect() end
+        for _,conn in ipairs(window.Connections) do 
+            pcall(function() conn:Disconnect() end)
+        end
     end)
     return window
 end
+
 UILib.Window = UILib.CreateWindow
 
 function Window:CreateGrid(config)
@@ -284,34 +305,42 @@ function Window:CreateGrid(config)
     panel.BackgroundColor3=panelColour
     UILib.Edge(panel, lineColour, .15)
     panel.AnchorPoint=Vector2.new(0,.5)
+    
     local title=UILib.Element(panel,0,0,318,30,config.Title or "Size")
     title.TextXAlignment,title.TextSize,title.TextColor3,title.BackgroundTransparency=
         Enum.TextXAlignment.Center,15,titleColour,1
     title.Font=Enum.Font.GothamBold
+    
     local board=UILib.Element(panel,6,31,306,305)
     board.BackgroundTransparency,board.ClipsDescendants=1,true
+    
     local dial=UILib.Element(panel,6,343,306,39)
     dial.Name,dial.Active,dial.BackgroundTransparency="Rotation",true,1
+    
     local angleLabel=UILib.Element(dial,0,5,58,29,"Angle")
     angleLabel.BackgroundTransparency=1
+    
     local minus=UILib.Element(dial,64,5,49,29,"−15°",true)
     local plus=UILib.Element(dial,203,5,49,29,"+15°",true)
     local zero=UILib.Element(dial,257,5,49,29,"Reset",true)
     zero.TextColor3=rgb(196,190,255)
+    
     local degrees=UILib.TextBox(dial,{Name="Degrees",Position=px(118,5),Size=px(80,29),
         BackgroundColor3=dark,BorderSizePixel=0,Font=Enum.Font.GothamBold,
         TextSize=13,TextColor3=rgb(200,193,255),Text="0°",
         ClearTextOnFocus=false,MultiLine=false},5)
+    
     local cells,surface=UILib.SizeGrid(board)
     local grid={Frame=panel,Board=board,Cells=cells,Surface=surface,Degrees=degrees,
         Columns=0,Rows=0,Angle=0}
+    
     local function paint(w,h,hover)
-
-            for i,c in ipairs(cells) do
-                local x,y=(i-1)%20+1,math.ceil(i/20)
-                c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
+        for i,c in ipairs(cells) do
+            local x,y=(i-1)%20+1,math.ceil(i/20)
+            c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
         end
     end
+    
     local function setAngle(value,notify)
         local n=tonumber(value)
         if not n or n~=n or math.abs(n)==math.huge then return end
@@ -319,13 +348,16 @@ function Window:CreateGrid(config)
         degrees.Text=tostring(grid.Angle).."°"
         if notify and type(config.OnRotate)=="function" then config.OnRotate(grid.Angle) end
     end
+    
     minus.Activated:Connect(function() setAngle(grid.Angle-15,true) end)
     plus.Activated:Connect(function() setAngle(grid.Angle+15,true) end)
     zero.Activated:Connect(function() setAngle(0,true) end)
+    
     degrees.FocusLost:Connect(function()
         local n=tonumber(degrees.Text:gsub("°%s*$",""))
         if n then setAngle(n,true) else degrees.Text=tostring(grid.Angle).."°" end
     end)
+    
     local function pick(position)
         local p=position-board.AbsolutePosition
         local size=board.AbsoluteSize
@@ -334,29 +366,27 @@ function Window:CreateGrid(config)
         local y=math.clamp(math.floor((p.Y*305/size.Y+1.5)/15.4)+1,1,20)
         return x,y
     end
-    local guiService=game:GetService("GuiService")
-    local userInput=game:GetService("UserInputService")
-
-    -- The grid works in GUI space. InputObject positions include the top-bar
-    -- inset and GetMouseLocation does not, so convert in exactly one place.
+    
     local function toGuiPosition(position)
-        return Vector2.new(position.X,position.Y)-guiService:GetGuiInset()
+        return Vector2.new(position.X,position.Y)-GuiService:GetGuiInset()
     end
+    
     local function cursorPosition()
-        return toGuiPosition(userInput:GetMouseLocation())
+        return toGuiPosition(UserInputService:GetMouseLocation())
     end
-
+    
     surface.InputChanged:Connect(function(key)
         if key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch then
             local x,y=pick(toGuiPosition(key.Position))
             if x then paint(x,y,true) end
         end
     end)
-    -- MouseLeave fires when the cursor crosses onto a child cell, so check the
-    -- real cursor position each frame instead of trusting the event.
+    
     local hovering=false
     surface.MouseEnter:Connect(function() hovering=true end)
-    local hoverConn=game:GetService("RunService").RenderStepped:Connect(function()
+    
+    -- FIXED: Use Heartbeat instead of RenderStepped for better compatibility
+    local hoverConn = RunService.Heartbeat:Connect(function()
         if not hovering or not panel.Visible then return end
         if not surface.Parent then return end
         local point=cursorPosition()
@@ -368,12 +398,12 @@ function Window:CreateGrid(config)
             paint(grid.Columns,grid.Rows,false)
         end
     end)
+    
     self.Connections[#self.Connections+1]=hoverConn
+    
     surface.Activated:Connect(function(key)
-        -- Touch gives a real InputObject; a mouse click does not, so fall back
-        -- to the cursor. Both go through the same conversion.
         local position=key and key.Position and Vector2.new(key.Position.X,key.Position.Y)
-            or userInput:GetMouseLocation()
+            or UserInputService:GetMouseLocation()
         local x,y=pick(toGuiPosition(position))
         if x then
             grid.Columns,grid.Rows=x,y
@@ -381,14 +411,17 @@ function Window:CreateGrid(config)
             if type(config.OnSize)=="function" then config.OnSize(x,y) end
         end
     end)
+    
     function grid:SetSize(x,y)
         self.Columns=math.clamp(math.floor(tonumber(x) or 0),0,20)
         self.Rows=math.clamp(math.floor(tonumber(y) or 0),0,20)
         paint(self.Columns,self.Rows,false)
     end
+    
     function grid:SetAngle(value) setAngle(value,false) end
     function grid:SetVisible(value) panel.Visible=value==true end
     function grid:Toggle() panel.Visible=not panel.Visible;return panel.Visible end
+    
     local scale=UILib.Create("UIScale",panel)
     local function resize()
         local s=self.Gui.AbsoluteSize
@@ -397,11 +430,13 @@ function Window:CreateGrid(config)
         scale.Scale=k
         panel.Position=px(0,math.floor(math.min(s.Y*.5,s.Y-(s.X<1000 and 363 or 274)*k)))
     end
+    
     local conn=self.Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     self.Connections[#self.Connections+1]=conn
     resize()
     return grid
 end
+
 Window.Grid=Window.CreateGrid
 
 function Window:CreateQueue(config)
@@ -410,32 +445,42 @@ function Window:CreateQueue(config)
     strip.Name,strip.BackgroundColor3,strip.Active,strip.Visible="StackQueue",panelColour,true,config.Visible==true
     UILib.Edge(strip, lineColour, .15)
     UILib.Icon(strip,11,8,{{1,5,9,1,17,5,9,9,1,5},{1,9,9,13,17,9},{1,13,9,17,17,13}},light)
+    
     local tally=UILib.Element(strip,37,4,186,26,"No stacks queued")
     tally.BackgroundTransparency,tally.TextXAlignment=1,Enum.TextXAlignment.Left
+    
     local undo=UILib.Element(strip,234,4,70,26,"Undo",true)
     undo.BackgroundTransparency,undo.TextXAlignment,undo.AutoButtonColor=1,Enum.TextXAlignment.Right,false
     UILib.Create("UIPadding",undo,{PaddingRight=UDim.new(0,6)})
     UILib.Icon(undo,6,5,{{6,2,2,6,6,10},{2,6,11,6,14,8,14,12,11,14,7,14}},muted)
+    
     local divider=UILib.Element(strip,10,33,292,1)
     divider.BackgroundColor3=tile
+    
     local quantity=UILib.Element(strip,11,41,47,29,"Items")
     quantity.BackgroundTransparency,quantity.TextXAlignment,quantity.TextColor3=1,Enum.TextXAlignment.Left,muted
+    
     local less=UILib.Element(strip,58,41,29,29,"−",true)
     local more=UILib.Element(strip,150,41,29,29,"+",true)
     less.TextSize,more.TextSize=17,17
+    
     local amount=UILib.TextBox(strip,{Name="ItemsPerStack",Position=px(90,41),Size=px(57,29),
         BackgroundColor3=dark,BorderSizePixel=0,Font=Enum.Font.GothamBold,
         TextSize=12,TextColor3=ink,PlaceholderColor3=light,PlaceholderText="All",
         Text="",ClearTextOnFocus=false,ZIndex=strip.ZIndex+1},4)
+    
     local add=UILib.Element(strip,189,41,114,29,"Add stack",true)
     add.AutoButtonColor,add.BackgroundColor3=false,selected
+    
     local queue={Frame=strip,Add=add,Undo=undo,Amount=amount,Tally=tally,Limit=0}
+    
     function queue:SetVisible(value)
         strip.Visible=value==true
         local offset=strip.Visible and -113 or -29
         self._window.Hint.Position=UDim2.new(.5,0,0,offset)
         self._window.Tip.Position=UDim2.new(.5,0,0,offset)
     end
+    
     function queue:SetCounts(count,total)
         count=math.max(0,math.floor(tonumber(count) or 0))
         total=math.max(0,math.floor(tonumber(total) or 0))
@@ -444,11 +489,13 @@ function Window:CreateQueue(config)
         undo.Active=count>0
         undo.TextColor3=count==0 and rgb(117,118,146) or light
     end
+    
     function queue:SetLimit(value)
         self.Limit=math.max(0,math.floor(tonumber(value) or 0))
         amount.Text=self.Limit>0 and tostring(self.Limit) or ""
         if type(config.OnLimit)=="function" then config.OnLimit(self.Limit) end
     end
+    
     queue._window=self
     amount.FocusLost:Connect(function() queue:SetLimit(amount.Text) end)
     less.Activated:Connect(function() queue:SetLimit(queue.Limit-1) end)
@@ -458,6 +505,7 @@ function Window:CreateQueue(config)
     queue:SetVisible(config.Visible==true)
     return queue
 end
+
 Window.Queue=Window.CreateQueue
 
 function Window:CreateProgress(config)
@@ -466,40 +514,51 @@ function Window:CreateProgress(config)
     prog.Name,prog.AnchorPoint,prog.Position="StackProgress",self.Toolbar.AnchorPoint,UDim2.new(.5,0,1,-51)
     prog.Visible,prog.Active,prog.ZIndex,prog.BackgroundColor3=false,true,10,panelColour
     UILib.Edge(prog, lineColour, .15)
+    
     local scale=UILib.Create("UIScale",prog)
     local phase=UILib.Caption(prog,10,4,84,22,"Stacking",ink,12)
     local count=UILib.Caption(prog,98,4,92,22,"",ink,12)
     local percent=UILib.Caption(prog,194,4,42,22,"0%",light,12,true)
     local eta=UILib.Caption(prog,172,27,64,20,"",light,11,true)
     count.Font,eta.Font=Enum.Font.GothamMedium,Enum.Font.GothamMedium
+    
     local track=UILib.Element(prog,10,34,158,7)
     track.BackgroundColor3=tile
     local fill=UILib.Element(track,0,0,0,7)
     fill.BackgroundColor3=activeColour
+    
     local cancel=UILib.Element(prog,242,11,64,30,"Cancel",true)
     cancel.AutoButtonColor=false
+    
     local progress={Frame=prog,Phase=phase,Count=count,Percent=percent,ETA=eta,Cancel=cancel,Fill=fill}
+    
     function progress:SetVisible(value) prog.Visible=value==true end
     function progress:SetPhase(value) phase.Text=tostring(value) end
+    
     function progress:Update(current,total,secondsLeft)
-        current=tonumber(current) or 0; total=math.max(1,tonumber(total) or 1)
+        current=tonumber(current) or 0
+        total=math.max(1,tonumber(total) or 1)
         local fraction=math.clamp(current/total,0,1)
         count.Text=("%d / %d"):format(current,total)
         percent.Text=math.floor(fraction*100).."%"
         fill.Size=UDim2.new(fraction,0,1,0)
         eta.Text=secondsLeft and (tostring(secondsLeft).."s left") or ""
     end
+    
     cancel.Activated:Connect(function() if type(config.OnCancel)=="function" then config.OnCancel() end end)
+    
     local function align()
         local k=self.Scale.Scale
         scale.Scale=k
         prog.Position=UDim2.new(.5,0,1,-math.ceil(6+46*k))
     end
+    
     local conn=self.Scale:GetPropertyChangedSignal("Scale"):Connect(align)
     self.Connections[#self.Connections+1]=conn
     align()
     return progress
 end
+
 Window.Progress=Window.CreateProgress
 
 return UILib

@@ -1,9 +1,3 @@
--- IconBarUI.lua | original ItemStacker UI extracted as a reusable library.
--- Upload THIS file to a public GitHub repository; use the raw.githubusercontent.com URL.
--- Loads with loadstring(game:HttpGet(URL))() in a compatible Lua environment.
--- No ModuleScripts and no require(). No remote dependencies inside this library.
--- The original 11 vector icons, 34px slot spacing, colours and panels are preserved.
-
 local UILib = {}
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
 local dark, tile, ink = rgb(27, 28, 44), rgb(46, 48, 72), rgb(233, 235, 247)
@@ -75,20 +69,7 @@ function UILib.Caption(parent, x, y, w, h, value, colour, fontSize, right)
     return label
 end
 
--- Exact icons copied from the uploaded ItemStacker code; order is unchanged.
-local iconPaths = {
-    {{4, 4, 20, 20}, {20, 4, 4, 20}},
-    {{3, 3, 21, 3, 21, 21, 3, 21, 3, 3}, {9, 3, 9, 21}, {15, 3, 15, 21}, {3, 9, 21, 9}, {3, 15, 21, 15}},
-    {{5, 10, 19, 10, 19, 21, 5, 21, 5, 10}, {7.5, 10, 7.5, 7, 8.5, 4, 10, 3, 14, 3, 15.5, 4, 16.5, 7, 16.5, 10}, {12, 14, 12, 17}},
-    {{3, 6, 21, 6}, {9, 3, 15, 3}, {6, 10, 6, 21, 18, 21, 18, 10}, {10, 11, 10, 17}, {14, 11, 14, 17}},
-    {{3, 7, 12, 2.5, 21, 7, 21, 17, 12, 21.5, 3, 17, 3, 7, 12, 11.5, 21, 7}, {12, 11.5, 12, 21}},
-    {{3, 10, 5, 6, 8, 4, 12, 3, 16, 4, 20, 8}, {20, 3, 20, 8, 15, 8}, {21, 14, 19, 18, 16, 20, 12, 21, 8, 20, 4, 16}, {4, 21, 4, 16, 9, 16}},
-    {{4, 3, 20, 14, 13, 14, 9, 21, 4, 3}, {6, 6, 16, 13, 9, 10, 9, 17, 7, 9}, {9, 11, 13, 13, 10, 14}},
-    {{3, 12, 3, 17, 10, 21, 10, 14, 3, 11}, {21, 12, 21, 17, 14, 21, 14, 14, 21, 11}, {2, 9, 6, 5, 10, 8, 6, 11, 2, 9}, {22, 9, 18, 5, 14, 8, 18, 11, 22, 9}, {12, 8, 12, 2}, {9, 5, 12, 2, 15, 5}, {5, 14, 8, 16, 8, 19, 5, 16}, {19, 14, 16, 16, 16, 19, 19, 16}},
-    {{4, 3, 20, 3, 20, 9, 4, 9, 4, 3}, {4, 15, 20, 15, 20, 21, 4, 21, 4, 15}, {7, 6, 10, 6}, {7, 18, 10, 18}},
-    {{3, 8, 14, 8, 14, 18, 3, 18, 3, 8}, {14, 12, 19, 12, 22, 16, 22, 18, 14, 18}, {6, 18, 6, 21}, {18, 18, 18, 21}},
-    {{3, 7, 12, 3, 21, 7, 12, 11, 3, 7}, {3, 12, 12, 16, 21, 12}, {3, 17, 12, 21, 21, 17}}
-}
+local iconPaths = {{{4, 4, 20, 20}, {20, 4, 4, 20}},{{3, 3, 21, 3, 21, 21, 3, 21, 3, 3}, {9, 3, 9, 21}, {15, 3, 15, 21}, {3, 9, 21, 9}, {3, 15, 21, 15}},{{5, 10, 19, 10, 19, 21, 5, 21, 5, 10}, {7.5, 10, 7.5, 7, 8.5, 4, 10, 3, 14, 3, 15.5, 4, 16.5, 7, 16.5, 10}, {12, 14, 12, 17}},{{3, 6, 21, 6}, {9, 3, 15, 3}, {6, 10, 6, 21, 18, 21, 18, 10}, {10, 11, 10, 17}, {14, 11, 14, 17}},{{3, 7, 12, 2.5, 21, 7, 21, 17, 12, 21.5, 3, 17, 3, 7, 12, 11.5, 21, 7}, {12, 11.5, 12, 21}},{{3, 10, 5, 6, 8, 4, 12, 3, 16, 4, 20, 8}, {20, 3, 20, 8, 15, 8}, {21, 14, 19, 18, 16, 20, 12, 21, 8, 20, 4, 16}, {4, 21, 4, 16, 9, 16}},{{4, 3, 20, 14, 13, 14, 9, 21, 4, 3}, {6, 6, 16, 13, 9, 10, 9, 17, 7, 9}, {9, 11, 13, 13, 10, 14}},{{3, 12, 3, 17, 10, 21, 10, 14, 3, 11}, {21, 12, 21, 17, 14, 21, 14, 14, 21, 11}, {2, 9, 6, 5, 10, 8, 6, 11, 2, 9}, {22, 9, 18, 5, 14, 8, 18, 11, 22, 9}, {12, 8, 12, 2}, {9, 5, 12, 2, 15, 5}, {5, 14, 8, 16, 8, 19, 5, 16}, {19, 14, 16, 16, 16, 19, 19, 16}},{{4, 3, 20, 3, 20, 9, 4, 9, 4, 3}, {4, 15, 20, 15, 20, 21, 4, 21, 4, 15}, {7, 6, 10, 6}, {7, 18, 10, 18}},{{3, 8, 14, 8, 14, 18, 3, 18, 3, 8}, {14, 12, 19, 12, 22, 16, 22, 18, 14, 18}, {6, 18, 6, 21}, {18, 18, 18, 21}},{{3, 7, 12, 3, 21, 7, 12, 11, 3, 7}, {3, 12, 12, 16, 21, 12}, {3, 17, 12, 21, 21, 17}}}
 local iconWeights = {2.7, 2.2, 2.4, 2.4, 2.1, 2.5, 2.4, 2.2, 2.7, 2.4, 2.5}
 local iconNames = {"Hide", "Grid", "Lock", "Clear", "View", "Rotate", "Move", "Unbox", "Multi", "Truck", "Stack"}
 UILib.Icons = {}
@@ -103,8 +84,6 @@ function UILib.RegisterIcon(name, paths, weight)
     UILib.IconWeights[name] = weight or 2.2
 end
 
--- Backwards-compatible with your original script AND accepts icon names:
--- UILib.ToolbarButton(toolbar, 1, "Grid", "Grid")
 function UILib.ToolbarButton(parent, slot, label, icon, weight)
     local paths = type(icon)=="string" and UILib.Icons[icon] or icon
     assert(type(paths)=="table", "Unknown icon: " .. tostring(icon))
@@ -129,7 +108,6 @@ function UILib.SizeGrid(parent)
     return cells, surface
 end
 
--- Reusable object API, so other scripts can create your exact toolbar with one call per button.
 local Window = {}
 Window.__index = Window
 local Button = {}
@@ -165,8 +143,6 @@ function Button:Destroy()
     self.Instance:Destroy()
 end
 
--- Usage: local bar = UI:CreateWindow(); bar:Button("Grid", function() ... end)
--- Or:    bar:Button({Icon="Grid", Tooltip="Size", Toggle=true, Callback=function(b) ... end})
 function Window:Button(config, callback)
     if type(config)=="string" then config={Icon=config, Callback=callback} end
     config = config or {}
@@ -269,8 +245,6 @@ function UILib:CreateWindow(config)
 end
 UILib.Window = UILib.CreateWindow
 
--- Optional original 20x20 Size panel, with 15-degree rotation buttons.
--- grid = window:CreateGrid({OnSize=function(cols,rows) end, OnRotate=function(deg) end})
 function Window:CreateGrid(config)
     config=config or {}
     local panel=UILib.Element(self.Gui,0,0,318,388)
@@ -297,10 +271,10 @@ function Window:CreateGrid(config)
     local cells,surface=UILib.SizeGrid(board)
     local grid={Frame=panel,Board=board,Cells=cells,Surface=surface,Degrees=degrees,
         Columns=0,Rows=0,Angle=0}
-    local function paint(w,h,hover)
-        for i,c in ipairs(cells) do
-            local x,y=(i-1)%20+1,math.ceil(i/20)
-            c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
+        function paint(w,h,hover)
+            for i,c in ipairs(cells) do
+                local x,y=(i-1)%20+1,math.ceil(i/20)
+                c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
         end
     end
     local function setAngle(value,notify)
@@ -370,7 +344,6 @@ function Window:CreateGrid(config)
 end
 Window.Grid=Window.CreateGrid
 
--- Optional original stack queue panel. No assumptions about your stacking logic.
 function Window:CreateQueue(config)
     config=config or {}
     local strip=UILib.Element(self.Toolbar,35,-84,312,78)
@@ -426,7 +399,6 @@ function Window:CreateQueue(config)
 end
 Window.Queue=Window.CreateQueue
 
--- Optional original progress bar, with cancel callback.
 function Window:CreateProgress(config)
     config=config or {}
     local prog=UILib.Element(self.Gui,0,0,312,52)

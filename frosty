@@ -103,6 +103,8 @@ function UILib.ToolbarButton(parent, slot, label, icon, weight)
     return b
 end
 
+UILib.GridFixRevision = 2
+
 function UILib.SizeGrid(parent)
     local cells = {}
     local function edge(n) return math.floor(n * 15.4 + .5) end
@@ -391,34 +393,52 @@ function Window:CreateGrid(config)
         local n=tonumber(degrees.Text:gsub("°%s*$",""))
         if n then setAngle(n,true) else degrees.Text=tostring(grid.Angle).."°" end
     end)
-    local function pick(position)
-        local p=position-board.AbsolutePosition
-        local size=board.AbsoluteSize
-        if size.X<=0 or size.Y<=0 then return end
-        local x=math.clamp(math.floor((p.X*306/size.X+1.5)/15.4)+1,1,20)
-        local y=math.clamp(math.floor((p.Y*305/size.Y+1.5)/15.4)+1,1,20)
-        return x,y
+    -- Pointer positions include the Roblox top-bar inset; AbsolutePosition does not.
+    -- Map against the *rendered* input surface, not the unscaled parent board.
+    local guiService = game:GetService("GuiService")
+    local function pick(screenPosition)
+        if not screenPosition then return end
+        local inset = guiService:GetGuiInset()
+        local position = screenPosition - inset - surface.AbsolutePosition
+        local size = surface.AbsoluteSize
+        if size.X <= 0 or size.Y <= 0 then return end
+        if position.X < 0 or position.Y < 0 or position.X >= size.X or position.Y >= size.Y then return end
+        local logicalX = position.X * (306 / size.X)
+        local logicalY = position.Y * (305 / size.Y)
+        local x = math.clamp(math.floor(logicalX / 15.4) + 1, 1, 20)
+        local y = math.clamp(math.floor(logicalY / 15.4) + 1, 1, 20)
+        return x, y
     end
-    local guiService=game:GetService("GuiService")
-    surface.InputChanged:Connect(function(key)
-        if key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch then
-            local x,y=pick(Vector2.new(key.Position.X,key.Position.Y)-guiService:GetGuiInset())
-            if x then paint(x,y,true) end
+    local function selectSize(x,y)
+        if not x then return end
+        -- Do not run the potentially expensive stacker callback twice for the same cell.
+        if grid.Columns == x and grid.Rows == y then
+            paint(x,y,false)
+            return
         end
+        grid.Columns,grid.Rows=x,y
+        paint(x,y,false)
+        if type(config.OnSize)=="function" then config.OnSize(x,y) end
+    end
+    -- The mouse events give real pointer coordinates even when the UI is scaled.
+    surface.MouseMoved:Connect(function(x,y)
+        local gx,gy=pick(Vector2.new(x,y))
+        if gx then paint(gx,gy,true) end
     end)
     surface.MouseLeave:Connect(function() paint(grid.Columns,grid.Rows,false) end)
-    surface.Activated:Connect(function(key)
-        local position
-        if key and key.UserInputType==Enum.UserInputType.Touch then
-            position=Vector2.new(key.Position.X,key.Position.Y)
-        else
-            position=game:GetService("UserInputService"):GetMouseLocation()
+    surface.MouseButton1Down:Connect(function(x,y)
+        selectSize(pick(Vector2.new(x,y)))
+    end)
+    -- Handle touch separately; using Activated for both would duplicate mouse callbacks.
+    surface.InputBegan:Connect(function(key)
+        if key.UserInputType==Enum.UserInputType.Touch then
+            selectSize(pick(Vector2.new(key.Position.X,key.Position.Y)))
         end
-        local x,y=pick(position-guiService:GetGuiInset())
-        if x then
-            grid.Columns,grid.Rows=x,y
-            paint(x,y,false)
-            if type(config.OnSize)=="function" then config.OnSize(x,y) end
+    end)
+    surface.InputChanged:Connect(function(key)
+        if key.UserInputType==Enum.UserInputType.Touch then
+            local gx,gy=pick(Vector2.new(key.Position.X,key.Position.Y))
+            if gx then paint(gx,gy,true) end
         end
     end)
     function grid:SetSize(x,y)

@@ -84,6 +84,16 @@ function UILib.RegisterIcon(name, paths, weight)
     UILib.IconWeights[name] = weight or 2.2
 end
 
+-- Extra presentation-only glyphs.  No game/stacking logic lives here.
+UILib.RegisterIcon("PlotGrid", {
+    {3.5,3.5,10.5,3.5,10.5,10.5,3.5,10.5,3.5,3.5},
+    {13.5,3.5,20.5,3.5,20.5,10.5,13.5,10.5,13.5,3.5},
+    {3.5,13.5,10.5,13.5,10.5,20.5,3.5,20.5,3.5,13.5},
+    {13.5,13.5,20.5,13.5,20.5,20.5,13.5,20.5,13.5,13.5}
+}, 1.8)
+UILib.RegisterIcon("HeightUp", {{4,16,12,8,20,16}}, 2.3)
+UILib.RegisterIcon("HeightDown", {{4,8,12,16,20,8}}, 2.3)
+
 function UILib.ToolbarButton(parent, slot, label, icon, weight)
     local paths = type(icon)=="string" and UILib.Icons[icon] or icon
     assert(type(paths)=="table", "Unknown icon: " .. tostring(icon))
@@ -95,17 +105,45 @@ end
 
 function UILib.SizeGrid(parent)
     local cells = {}
-    local function edge(n) return math.floor(n*15.4 + .5) end
-    for y=1,20 do
-        for x=1,20 do
-            local l,t = edge(x-1), edge(y-1)
-            cells[#cells+1] = UILib.Element(parent, l, t, edge(x)-l-3, edge(y)-t-3)
+    local function edge(n) return math.floor(n * 15.4 + .5) end
+    for y = 1, 20 do
+        for x = 1, 20 do
+            local l, t = edge(x - 1), edge(y - 1)
+            local cell = UILib.Element(parent, l, t, edge(x) - l - 3, edge(y) - t - 3)
+            cell.BackgroundColor3 = idle
+            cells[(y - 1) * 20 + x] = cell
         end
     end
-    local surface = UILib.Element(parent, 0,0,306,305, "", true)
-    surface.Name, surface.BackgroundTransparency, surface.AutoButtonColor = "GridInput",1,false
-    surface.ZIndex=parent.ZIndex+2
-    return cells, surface
+    local surface = UILib.Element(parent, 0, 0, 306, 305, "", true)
+    surface.Name, surface.BackgroundTransparency, surface.AutoButtonColor = "GridInput", 1, false
+    surface.ZIndex = parent.ZIndex + 2
+
+    local previousWidth, previousHeight, previousHover = 0, 0, false
+    local function paint(width, height, hover)
+        width = math.clamp(math.floor(tonumber(width) or 0), 0, 20)
+        height = math.clamp(math.floor(tonumber(height) or 0), 0, 20)
+        hover = hover == true
+        if previousWidth == width and previousHeight == height and previousHover == hover then return end
+
+        local activeColour = hover and soft or selected
+        for y = 1, math.max(previousHeight, height) do
+            local oldWidth = y <= previousHeight and previousWidth or 0
+            local newWidth = y <= height and width or 0
+            local first, last
+            if previousHover ~= hover then
+                first, last = 1, math.max(oldWidth, newWidth)
+            else
+                first = math.min(oldWidth, newWidth) + 1
+                last = math.max(oldWidth, newWidth)
+            end
+            for x = first, last do
+                cells[(y - 1) * 20 + x].BackgroundColor3 = x <= newWidth and activeColour or idle
+            end
+        end
+        previousWidth, previousHeight, previousHover = width, height, hover
+    end
+    -- Third return is additive: existing callers using only cells,surface still work.
+    return cells, surface, paint
 end
 
 local Window = {}
@@ -186,6 +224,70 @@ end
 Window.CreateButton = Window.Button
 Window.AddButton = Window.Button
 
+-- Grouped toolbar renderer. Entries are {iconName, tooltip} or
+-- {Icon=..., Tooltip=...}. Callbacks remain entirely in the caller's code.
+function Window:BuildToolbar(groups, onAction, options)
+    options = options or {}
+    local controls, cursor = {}, options.StartX or 6
+    local bar = self.Toolbar
+    for groupIndex, group in ipairs(groups or {}) do
+        if groupIndex > 1 then
+            UILib.Create("Frame", bar, {
+                Name = "GroupDivider",
+                Position = px(cursor + 5, 10), Size = px(1, 20),
+                BackgroundColor3 = rgb(94, 94, 120),
+                BackgroundTransparency = .3, BorderSizePixel = 0,
+                ZIndex = bar.ZIndex + 1
+            })
+            cursor = cursor + 12
+        end
+        for _, entry in ipairs(group) do
+            local name = entry.Icon or entry[1]
+            local tooltip = entry.Tooltip or entry[2] or tostring(name)
+            controls[name] = self:Button({
+                Icon = name,
+                Tooltip = tooltip,
+                Callback = function(control)
+                    if type(onAction) == "function" then onAction(name, control) end
+                end
+            })
+            controls[name].Instance.Position = px(cursor, 2)
+            cursor = cursor + 34
+        end
+    end
+    bar.Size = px(cursor + 6, 40)
+    if options.Center then
+        local centre = options.Center
+        centre.Position = px((bar.Size.X.Offset - centre.Size.X.Offset) / 2, centre.Position.Y.Offset)
+    end
+    if options.Fit ~= false then self:FitToolbar() end
+    return controls
+end
+
+function Window:FitToolbar()
+    if not self.Gui.Parent then return end
+    local width, barWidth = self.Gui.AbsoluteSize.X, self.Toolbar.Size.X.Offset
+    if width > 0 and barWidth > 0 then
+        local maximum = math.clamp((width - 12) / barWidth, .25, 1)
+        if self.Scale.Scale > maximum then self.Scale.Scale = maximum end
+    end
+end
+
+-- Point is in viewport mouse coordinates (as returned by GetMouseLocation).
+function Window:IsOver(point, widgets)
+    if not point then return false end
+    local q = point - game:GetService("GuiService"):GetGuiInset()
+    for _, obj in ipairs(widgets or {}) do
+        if obj and obj.Visible then
+            local a, s = obj.AbsolutePosition, obj.AbsoluteSize
+            if q.X >= a.X and q.Y >= a.Y and q.X < a.X + s.X and q.Y < a.Y + s.Y then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Window:Status(message, duration)
     self.Hint.Text = tostring(message)
     self.HintExpires = os.clock() + (duration or 2)
@@ -238,6 +340,10 @@ function UILib:CreateWindow(config)
         end)
         window.Connections[#window.Connections+1]=conn
     end
+    local fitConnection = gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        task.defer(function() window:FitToolbar() end)
+    end)
+    window.Connections[#window.Connections+1] = fitConnection
     gui.Destroying:Connect(function()
         for _,conn in ipairs(window.Connections) do conn:Disconnect() end
     end)
@@ -268,15 +374,9 @@ function Window:CreateGrid(config)
         BackgroundColor3=dark,BorderSizePixel=0,Font=Enum.Font.GothamBold,
         TextSize=13,TextColor3=rgb(200,193,255),Text="0°",
         ClearTextOnFocus=false,MultiLine=false},5)
-    local cells,surface=UILib.SizeGrid(board)
+    local cells,surface,paint=UILib.SizeGrid(board)
     local grid={Frame=panel,Board=board,Cells=cells,Surface=surface,Degrees=degrees,
         Columns=0,Rows=0,Angle=0}
-        function paint(w,h,hover)
-            for i,c in ipairs(cells) do
-                local x,y=(i-1)%20+1,math.ceil(i/20)
-                c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
-        end
-    end
     local function setAngle(value,notify)
         local n=tonumber(value)
         if not n or n~=n or math.abs(n)==math.huge then return end

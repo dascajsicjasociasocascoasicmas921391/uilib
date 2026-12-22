@@ -305,7 +305,8 @@ function Window:CreateGrid(config)
     local cells,surface=UILib.SizeGrid(board)
     local grid={Frame=panel,Board=board,Cells=cells,Surface=surface,Degrees=degrees,
         Columns=0,Rows=0,Angle=0}
-        function paint(w,h,hover)
+    local function paint(w,h,hover)
+
             for i,c in ipairs(cells) do
                 local x,y=(i-1)%20+1,math.ceil(i/20)
                 c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
@@ -334,21 +335,46 @@ function Window:CreateGrid(config)
         return x,y
     end
     local guiService=game:GetService("GuiService")
+    local userInput=game:GetService("UserInputService")
+
+    -- The grid works in GUI space. InputObject positions include the top-bar
+    -- inset and GetMouseLocation does not, so convert in exactly one place.
+    local function toGuiPosition(position)
+        return Vector2.new(position.X,position.Y)-guiService:GetGuiInset()
+    end
+    local function cursorPosition()
+        return toGuiPosition(userInput:GetMouseLocation())
+    end
+
     surface.InputChanged:Connect(function(key)
         if key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch then
-            local x,y=pick(Vector2.new(key.Position.X,key.Position.Y)-guiService:GetGuiInset())
+            local x,y=pick(toGuiPosition(key.Position))
             if x then paint(x,y,true) end
         end
     end)
-    surface.MouseLeave:Connect(function() paint(grid.Columns,grid.Rows,false) end)
-    surface.Activated:Connect(function(key)
-        local position
-        if key and key.UserInputType==Enum.UserInputType.Touch then
-            position=Vector2.new(key.Position.X,key.Position.Y)
-        else
-            position=game:GetService("UserInputService"):GetMouseLocation()
+    -- MouseLeave fires when the cursor crosses onto a child cell, so check the
+    -- real cursor position each frame instead of trusting the event.
+    local hovering=false
+    surface.MouseEnter:Connect(function() hovering=true end)
+    local hoverConn=runService.RenderStepped:Connect(function()
+        if not hovering or not panel.Visible then return end
+        if not surface.Parent then return end
+        local point=cursorPosition()
+        local origin=surface.AbsolutePosition
+        local size=surface.AbsoluteSize
+        if point.X<origin.X or point.Y<origin.Y
+            or point.X>origin.X+size.X or point.Y>origin.Y+size.Y then
+            hovering=false
+            paint(grid.Columns,grid.Rows,false)
         end
-        local x,y=pick(position-guiService:GetGuiInset())
+    end)
+    self.Connections[#self.Connections+1]=hoverConn
+    surface.Activated:Connect(function(key)
+        -- Touch gives a real InputObject; a mouse click does not, so fall back
+        -- to the cursor. Both go through the same conversion.
+        local position=key and key.Position and Vector2.new(key.Position.X,key.Position.Y)
+            or userInput:GetMouseLocation()
+        local x,y=pick(toGuiPosition(position))
         if x then
             grid.Columns,grid.Rows=x,y
             paint(x,y,false)

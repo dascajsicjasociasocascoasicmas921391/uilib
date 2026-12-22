@@ -356,7 +356,7 @@ function Window:CreateGrid(config)
     -- real cursor position each frame instead of trusting the event.
     local hovering=false
     surface.MouseEnter:Connect(function() hovering=true end)
-    local hoverConn=runService.RenderStepped:Connect(function()
+    local hoverConn=game:GetService("RunService").RenderStepped:Connect(function()
         if not hovering or not panel.Visible then return end
         if not surface.Parent then return end
         local point=cursorPosition()

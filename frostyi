@@ -1,15 +1,17 @@
 local UILib = {}
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
-local dark, tile, ink = rgb(27, 28, 44), rgb(46, 48, 72), rgb(233, 235, 247)
-local idle, soft, selected = rgb(38, 39, 62), rgb(54, 54, 87), rgb(75, 73, 123)
-local light, muted = rgb(157, 155, 234), rgb(169, 170, 199)
-local toolbarColour = rgb(30, 30, 50)
-local panelColour = rgb(31, 32, 53)
+local dark, tile, ink = rgb(24, 25, 38), rgb(45, 47, 68), rgb(237, 239, 250)
+local idle, soft, selected = rgb(40, 42, 62), rgb(58, 60, 92), rgb(88, 86, 148)
+local light, muted = rgb(166, 164, 244), rgb(150, 153, 184)
+local toolbarColour = rgb(32, 33, 52)
+local panelColour = rgb(33, 34, 55)
 local activeColour = rgb(134, 117, 252)
-local activeHover = rgb(183, 171, 255)
-local passiveHover = rgb(199, 191, 255)
+local activeHover = rgb(178, 166, 255)
+local passiveHover = rgb(226, 222, 255)
+local lineColour = rgb(72, 74, 106)          -- hairlines and panel edges
+local titleColour = rgb(244, 245, 255)
 UILib.Theme = {Dark=dark, Tile=tile, Ink=ink, Idle=idle, Soft=soft,
-    Selected=selected, Light=light, Muted=muted,
+    Selected=selected, Light=light, Muted=muted, Line=lineColour,
     Toolbar=toolbarColour, Panel=panelColour, Active=activeColour}
 
 function UILib.Create(class, parent, props)
@@ -19,17 +21,37 @@ function UILib.Create(class, parent, props)
     return obj
 end
 
+-- Bigger panels read better with a wider radius; small cells need a tighter one.
+local function radiusFor(w, h)
+    local edge = math.min(w, h)
+    if edge >= 200 then return 10 end
+    if edge >= 60 then return 7 end
+    if edge >= 26 then return 6 end
+    return 3
+end
+
 function UILib.Element(parent, x, y, w, h, label, button)
     local obj = UILib.Create(button and "TextButton" or (label and "TextLabel" or "Frame"), parent, {
         Position = px(x, y), Size = px(w, h), BorderSizePixel = 0,
         BackgroundColor3 = button and tile or dark
     })
     if parent:IsA("GuiObject") then obj.ZIndex = parent.ZIndex + 1 end
-    UILib.Create("UICorner", obj, {CornerRadius=UDim.new(0, w < 15 and 2 or 5)})
+    UILib.Create("UICorner", obj, {CornerRadius=UDim.new(0, radiusFor(w, h))})
     if label then
-        obj.Text, obj.Font, obj.TextColor3, obj.TextSize = label, Enum.Font.GothamBold, ink, 12
+        -- Medium for values and labels, bold only where it has to shout.
+        obj.Text, obj.Font = label, Enum.Font.GothamMedium
+        obj.TextColor3, obj.TextSize = ink, 13
     end
     return obj
+end
+
+-- A one-pixel edge, so a panel separates from the world without a brighter fill.
+function UILib.Edge(obj, colour, transparency)
+    local stroke = UILib.Create("UIStroke", obj, {
+        Color = colour or lineColour, Thickness = 1,
+        Transparency = transparency or .25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    })
+    return stroke
 end
 
 function UILib.TextBox(parent, props, corner)
@@ -87,6 +109,12 @@ end
 function UILib.ToolbarButton(parent, slot, label, icon, weight)
     local paths = type(icon)=="string" and UILib.Icons[icon] or icon
     assert(type(paths)=="table", "Unknown icon: " .. tostring(icon))
+    -- A rounded well behind each icon, hidden until you point at it.
+    local well = UILib.Element(parent, 4 + (slot-1)*34, 2, 34, 32, "", true)
+    well.Name, well.BackgroundColor3 = label .. "Well", selected
+    well.BackgroundTransparency = 1
+    well.AutoButtonColor = false
+    well.Active = false
     local b = UILib.Element(parent, 4 + (slot-1)*34, 2, 34, 36, "", true)
     b.Name, b.AutoButtonColor, b.BackgroundTransparency = label, false, 1
     UILib.Icon(b, 5, 6, paths, ink, weight or (type(icon)=="string" and UILib.IconWeights[icon]) or 2.2)
@@ -115,9 +143,10 @@ Button.__index = Button
 
 local function paintButton(control)
     if not control.Instance.Parent then return end
-    local color = control.Selected and activeColour or rgb(243,243,252)
+    -- The icon strokes are the button's "ink": accent when on, pale when off.
+    local color = control.Selected and activeColour or rgb(246,246,253)
     if control.Hovered then color = control.Selected and activeHover or passiveHover end
-    if not control.Enabled or control.Window.Busy then color = rgb(107,107,137) end
+    if not control.Enabled or control.Window.Busy then color = rgb(112,114,142) end
     for _, child in ipairs(control.Instance:GetChildren()) do
         if child:IsA("Frame") then child.BackgroundColor3 = color end
     end
@@ -160,12 +189,14 @@ function Window:Button(config, callback)
     b.MouseEnter:Connect(function()
         if not control.Enabled or self.Busy then return end
         control.Hovered = true
+        well.BackgroundTransparency = .82
         paintButton(control)
         self.Tip.Text = control.Tooltip
         self.Tip.Visible, self.Hint.Visible = true, false
     end)
     b.MouseLeave:Connect(function()
         control.Hovered = false
+        well.BackgroundTransparency = 1
         paintButton(control)
         if self.Tip.Text == control.Tooltip then
             self.Tip.Visible = false
@@ -225,6 +256,7 @@ function UILib:CreateWindow(config)
         ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
     local bar = UILib.Element(gui,0,0,40,40)
     bar.Name, bar.Active, bar.BackgroundColor3 = "Toolbar",true,toolbarColour
+    UILib.Edge(bar, lineColour, .15)
     bar.AnchorPoint = Vector2.new(.5,1)
     bar.Position = config.Position or UDim2.new(.5,0,1,-6)
     local scale = UILib.Create("UIScale",bar,{Scale=config.Scale or 1})
@@ -250,10 +282,12 @@ function Window:CreateGrid(config)
     local panel=UILib.Element(self.Gui,0,0,318,388)
     panel.Name,panel.Visible,panel.Active="SizePanel",config.Visible==true,true
     panel.BackgroundColor3=panelColour
+    UILib.Edge(panel, lineColour, .15)
     panel.AnchorPoint=Vector2.new(0,.5)
     local title=UILib.Element(panel,0,0,318,30,config.Title or "Size")
     title.TextXAlignment,title.TextSize,title.TextColor3,title.BackgroundTransparency=
-        Enum.TextXAlignment.Center,14,rgb(249,249,255),1
+        Enum.TextXAlignment.Center,15,titleColour,1
+    title.Font=Enum.Font.GothamBold
     local board=UILib.Element(panel,6,31,306,305)
     board.BackgroundTransparency,board.ClipsDescendants=1,true
     local dial=UILib.Element(panel,6,343,306,39)
@@ -348,6 +382,7 @@ function Window:CreateQueue(config)
     config=config or {}
     local strip=UILib.Element(self.Toolbar,35,-84,312,78)
     strip.Name,strip.BackgroundColor3,strip.Active,strip.Visible="StackQueue",panelColour,true,config.Visible==true
+    UILib.Edge(strip, lineColour, .15)
     UILib.Icon(strip,11,8,{{1,5,9,1,17,5,9,9,1,5},{1,9,9,13,17,9},{1,13,9,17,17,13}},light)
     local tally=UILib.Element(strip,37,4,186,26,"No stacks queued")
     tally.BackgroundTransparency,tally.TextXAlignment=1,Enum.TextXAlignment.Left
@@ -404,16 +439,17 @@ function Window:CreateProgress(config)
     local prog=UILib.Element(self.Gui,0,0,312,52)
     prog.Name,prog.AnchorPoint,prog.Position="StackProgress",self.Toolbar.AnchorPoint,UDim2.new(.5,0,1,-51)
     prog.Visible,prog.Active,prog.ZIndex,prog.BackgroundColor3=false,true,10,panelColour
+    UILib.Edge(prog, lineColour, .15)
     local scale=UILib.Create("UIScale",prog)
     local phase=UILib.Caption(prog,10,4,84,22,"Stacking",ink,12)
     local count=UILib.Caption(prog,98,4,92,22,"",ink,12)
     local percent=UILib.Caption(prog,194,4,42,22,"0%",light,12,true)
     local eta=UILib.Caption(prog,172,27,64,20,"",light,11,true)
     count.Font,eta.Font=Enum.Font.GothamMedium,Enum.Font.GothamMedium
-    local track=UILib.Element(prog,10,34,158,6)
+    local track=UILib.Element(prog,10,34,158,7)
     track.BackgroundColor3=tile
-    local fill=UILib.Element(track,0,0,0,6)
-    fill.BackgroundColor3=light
+    local fill=UILib.Element(track,0,0,0,7)
+    fill.BackgroundColor3=activeColour
     local cancel=UILib.Element(prog,242,11,64,30,"Cancel",true)
     cancel.AutoButtonColor=false
     local progress={Frame=prog,Phase=phase,Count=count,Percent=percent,ETA=eta,Cancel=cancel,Fill=fill}

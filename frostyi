@@ -1,187 +1,471 @@
-local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local GuiService = game:GetService("GuiService")
-local UI = {}
-local C = {bg = Color3.fromRGB(25,26,40), panel = Color3.fromRGB(35,36,56),
-    tile = Color3.fromRGB(48,49,73), accent = Color3.fromRGB(141,121,240),
-    text = Color3.fromRGB(240,240,249), muted = Color3.fromRGB(182,181,207)}
-local function create(class, parent, props)
-    local o = Instance.new(class)
-    for key, value in pairs(props or {}) do o[key] = value end
-    o.Parent = parent
-    return o
-end
-local function round(obj, radius)
-    create("UICorner", obj, {CornerRadius = UDim.new(0, radius or 7)})
+-- IconBarUI.lua | original ItemStacker UI extracted as a reusable library.
+-- Upload THIS file to a public GitHub repository; use the raw.githubusercontent.com URL.
+-- Loads with loadstring(game:HttpGet(URL))() in a compatible Lua environment.
+-- No ModuleScripts and no require(). No remote dependencies inside this library.
+-- The original 11 vector icons, 34px slot spacing, colours and panels are preserved.
+
+local UILib = {}
+local rgb, px = Color3.fromRGB, UDim2.fromOffset
+local dark, tile, ink = rgb(27, 28, 44), rgb(46, 48, 72), rgb(233, 235, 247)
+local idle, soft, selected = rgb(38, 39, 62), rgb(54, 54, 87), rgb(75, 73, 123)
+local light, muted = rgb(157, 155, 234), rgb(169, 170, 199)
+local toolbarColour = rgb(30, 30, 50)
+local panelColour = rgb(31, 32, 53)
+local activeColour = rgb(134, 117, 252)
+local activeHover = rgb(183, 171, 255)
+local passiveHover = rgb(199, 191, 255)
+UILib.Theme = {Dark=dark, Tile=tile, Ink=ink, Idle=idle, Soft=soft,
+    Selected=selected, Light=light, Muted=muted,
+    Toolbar=toolbarColour, Panel=panelColour, Active=activeColour}
+
+function UILib.Create(class, parent, props)
+    local obj = Instance.new(class)
+    for key, value in pairs(props or {}) do obj[key] = value end
+    obj.Parent = parent
     return obj
 end
-local function label(parent, title, size)
-    return create("TextLabel", parent, {Text = title or "", Font = Enum.Font.GothamMedium,
-        TextColor3 = C.text, TextSize = size or 13, BackgroundTransparency = 1,
-        TextXAlignment = Enum.TextXAlignment.Left})
-end
-local function button(parent, text, callback, props)
-    local p = props or {}
-    local b = round(create("TextButton", parent, {Text = text, Font = Enum.Font.GothamSemibold,
-        TextSize = p.TextSize or 12, TextColor3 = p.TextColor3 or C.text,
-        BackgroundColor3 = p.BackgroundColor3 or C.tile, BorderSizePixel = 0,
-        AutoButtonColor = true, Size = p.Size or UDim2.new(1,0,0,35)}))
-    b.Activated:Connect(function()
-        if callback then
-            local ok, err = pcall(callback)
-            if not ok then warn("ItemStacker UI callback error:",err) end
-        end
-    end)
-    return b
-end
-local function bounds(obj, p)
-    if not obj or not obj.Visible then return false end
-    local a, s = obj.AbsolutePosition, obj.AbsoluteSize
-    return p.X >= a.X and p.X <= a.X+s.X and p.Y >= a.Y and p.Y <= a.Y+s.Y
+
+function UILib.Element(parent, x, y, w, h, label, button)
+    local obj = UILib.Create(button and "TextButton" or (label and "TextLabel" or "Frame"), parent, {
+        Position = px(x, y), Size = px(w, h), BorderSizePixel = 0,
+        BackgroundColor3 = button and tile or dark
+    })
+    if parent:IsA("GuiObject") then obj.ZIndex = parent.ZIndex + 1 end
+    UILib.Create("UICorner", obj, {CornerRadius=UDim.new(0, w < 15 and 2 or 5)})
+    if label then
+        obj.Text, obj.Font, obj.TextColor3, obj.TextSize = label, Enum.Font.GothamBold, ink, 12
+    end
+    return obj
 end
 
-function UI.new(settings)
-    settings = settings or {}
-    local parent = settings.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
-    local old = parent:FindFirstChild("ItemStackerHostedUI")
-    if old then old:Destroy() end
-    local screen = create("ScreenGui", parent, {Name="ItemStackerHostedUI", ResetOnSpawn=false,
-        DisplayOrder=50, ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
-    local panel = round(create("Frame", screen, {Name="Main", BackgroundColor3=C.bg,
-        BorderSizePixel=0, Position=UDim2.new(0,25,0.5,-227), Size=UDim2.fromOffset(366,455)}), 10)
-    local header = round(create("Frame", panel, {Size=UDim2.new(1,0,0,46), BackgroundColor3=C.panel,
-        BorderSizePixel=0}),10)
-    local heading = label(header, settings.Title or "Item Stacker", 16)
-    heading.Position, heading.Size = UDim2.fromOffset(15,5), UDim2.new(1,-68,0,34)
-    heading.Font = Enum.Font.GothamBold
-    local hide = button(header, "−", function() panel.Visible=false end,
-        {Size=UDim2.fromOffset(33,29),BackgroundColor3=C.tile,TextSize=18})
-    hide.Position = UDim2.new(1,-40,0,8)
-    local open = button(screen, "UI", function() panel.Visible=not panel.Visible end,
-        {Size=UDim2.fromOffset(39,32),BackgroundColor3=C.accent})
-    open.Position = UDim2.fromOffset(6,6)
-    local tabbar = create("Frame", panel, {Position=UDim2.fromOffset(10,55),
-        Size=UDim2.new(1,-20,0,33),BackgroundTransparency=1})
-    create("UIListLayout",tabbar,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5)})
-    local pages = create("Frame", panel, {Position=UDim2.fromOffset(10,95),
-        Size=UDim2.new(1,-20,1,-106),BackgroundTransparency=1,ClipsDescendants=true})
-    local window, tabs, active = {}, {}, nil
-    local dragStart, frameStart, dragging
-    header.InputBegan:Connect(function(key)
-        if key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch then
-            dragging, dragStart, frameStart = true, key.Position, panel.Position
+function UILib.TextBox(parent, props, corner)
+    local box = UILib.Create("TextBox", parent, props)
+    UILib.Create("UICorner", box, {CornerRadius=UDim.new(0, corner or 5)})
+    return box
+end
+
+-- The original icon strokes are little rotated UI frames, not image assets.
+function UILib.Icon(parent, x, y, paths, colour, weight)
+    weight = weight or 1.6
+    for _, path in ipairs(paths) do
+        for i = 1, #path - 2, 2 do
+            local a, b = path[i], path[i+1]
+            local dx, dy = path[i+2] - a, path[i+3] - b
+            local line = UILib.Element(parent, x + a + dx/2, y + b + dy/2,
+                math.sqrt(dx*dx + dy*dy) + weight*.65, weight)
+            line.AnchorPoint, line.Rotation, line.BackgroundColor3, line.Active =
+                Vector2.new(.5, .5), math.deg(math.atan2(dy, dx)), colour, false
         end
-    end)
-    local moving = UIS.InputChanged:Connect(function(key)
-        if dragging and (key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch) then
-            local delta = key.Position-dragStart
-            panel.Position=UDim2.new(frameStart.X.Scale,frameStart.X.Offset+delta.X,
-                frameStart.Y.Scale,frameStart.Y.Offset+delta.Y)
-        end
-    end)
-    local stopped=UIS.InputEnded:Connect(function(key)
-        if key.UserInputType==Enum.UserInputType.MouseButton1 or key.UserInputType==Enum.UserInputType.Touch then dragging=false end
-    end)
-    screen.Destroying:Connect(function() moving:Disconnect(); stopped:Disconnect() end)
-    function window:Toggle() panel.Visible=not panel.Visible end
-    function window:IsOver(position)
-        if not screen.Parent or not screen.Enabled then return false end
-        local inset=GuiService:GetGuiInset()
-        -- Account for both inset-relative and screen-absolute pointer coordinates.
-        return bounds(open,position) or bounds(open,position-inset)
-            or bounds(panel,position) or bounds(panel,position-inset)
     end
-    function window:Destroy() screen:Destroy() end
-    function window:Tab(name)
-        local index=#tabs+1
-        local tabButton=button(tabbar,name,function()
-            active=index
-            for n,t in ipairs(tabs) do
-                t.page.Visible=n==active
-                t.button.BackgroundColor3=n==active and C.accent or C.tile
-            end
-        end,{Size=UDim2.new(1/3,-4,1,0)})
-        local scroll=create("ScrollingFrame",pages,{Size=UDim2.fromScale(1,1),Visible=index==1,
-            BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,
-            ScrollBarImageColor3=C.accent,AutomaticCanvasSize=Enum.AutomaticSize.Y,
-            CanvasSize=UDim2.fromOffset(0,0)})
-        create("UIListLayout",scroll,{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder})
-        create("UIPadding",scroll,{PaddingTop=UDim.new(0,3),PaddingBottom=UDim.new(0,10),
-            PaddingLeft=UDim.new(0,2),PaddingRight=UDim.new(0,7)})
-        tabs[index]={button=tabButton,page=scroll}
-        active=active or index
-        tabButton.BackgroundColor3=index==active and C.accent or C.tile
-        local tab={}
-        function tab:Text(title,content)
-            local card=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,65),BackgroundColor3=C.panel,
-                BorderSizePixel=0}))
-            local head=label(card,title,12)
-            head.Font=Enum.Font.GothamBold
-            head.Position,head.Size=UDim2.fromOffset(10,5),UDim2.new(1,-20,0,18)
-            local body=label(card,content or "",11)
-            body.TextColor3=C.muted
-            body.TextWrapped=true
-            body.TextYAlignment=Enum.TextYAlignment.Top
-            body.Position,body.Size=UDim2.fromOffset(10,24),UDim2.new(1,-20,1,-28)
-            return {Set=function(_,newTitle,newContent)
-                head.Text=tostring(newTitle or title)
-                body.Text=tostring(newContent or "")
-            end}
+end
+
+function UILib.Tooltip(parent)
+    local obj = UILib.Element(parent, 0, -29, 0, 23, "")
+    obj.AnchorPoint, obj.Position = Vector2.new(.5, 0), UDim2.new(.5, 0, 0, -29)
+    obj.AutomaticSize, obj.Font = Enum.AutomaticSize.X, Enum.Font.GothamMedium
+    UILib.Create("UIPadding", obj, {PaddingLeft=UDim.new(0,9), PaddingRight=UDim.new(0,9)})
+    return obj
+end
+
+function UILib.Caption(parent, x, y, w, h, value, colour, fontSize, right)
+    local label = UILib.Element(parent, x, y, w, h, value)
+    label.BackgroundTransparency, label.ClipsDescendants = 1, true
+    label.TextTruncate, label.TextColor3, label.TextSize = Enum.TextTruncate.AtEnd, colour, fontSize
+    label.TextXAlignment = right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+    return label
+end
+
+-- Exact icons copied from the uploaded ItemStacker code; order is unchanged.
+local iconPaths = {
+    {{4, 4, 20, 20}, {20, 4, 4, 20}},
+    {{3, 3, 21, 3, 21, 21, 3, 21, 3, 3}, {9, 3, 9, 21}, {15, 3, 15, 21}, {3, 9, 21, 9}, {3, 15, 21, 15}},
+    {{5, 10, 19, 10, 19, 21, 5, 21, 5, 10}, {7.5, 10, 7.5, 7, 8.5, 4, 10, 3, 14, 3, 15.5, 4, 16.5, 7, 16.5, 10}, {12, 14, 12, 17}},
+    {{3, 6, 21, 6}, {9, 3, 15, 3}, {6, 10, 6, 21, 18, 21, 18, 10}, {10, 11, 10, 17}, {14, 11, 14, 17}},
+    {{3, 7, 12, 2.5, 21, 7, 21, 17, 12, 21.5, 3, 17, 3, 7, 12, 11.5, 21, 7}, {12, 11.5, 12, 21}},
+    {{3, 10, 5, 6, 8, 4, 12, 3, 16, 4, 20, 8}, {20, 3, 20, 8, 15, 8}, {21, 14, 19, 18, 16, 20, 12, 21, 8, 20, 4, 16}, {4, 21, 4, 16, 9, 16}},
+    {{4, 3, 20, 14, 13, 14, 9, 21, 4, 3}, {6, 6, 16, 13, 9, 10, 9, 17, 7, 9}, {9, 11, 13, 13, 10, 14}},
+    {{3, 12, 3, 17, 10, 21, 10, 14, 3, 11}, {21, 12, 21, 17, 14, 21, 14, 14, 21, 11}, {2, 9, 6, 5, 10, 8, 6, 11, 2, 9}, {22, 9, 18, 5, 14, 8, 18, 11, 22, 9}, {12, 8, 12, 2}, {9, 5, 12, 2, 15, 5}, {5, 14, 8, 16, 8, 19, 5, 16}, {19, 14, 16, 16, 16, 19, 19, 16}},
+    {{4, 3, 20, 3, 20, 9, 4, 9, 4, 3}, {4, 15, 20, 15, 20, 21, 4, 21, 4, 15}, {7, 6, 10, 6}, {7, 18, 10, 18}},
+    {{3, 8, 14, 8, 14, 18, 3, 18, 3, 8}, {14, 12, 19, 12, 22, 16, 22, 18, 14, 18}, {6, 18, 6, 21}, {18, 18, 18, 21}},
+    {{3, 7, 12, 3, 21, 7, 12, 11, 3, 7}, {3, 12, 12, 16, 21, 12}, {3, 17, 12, 21, 21, 17}}
+}
+local iconWeights = {2.7, 2.2, 2.4, 2.4, 2.1, 2.5, 2.4, 2.2, 2.7, 2.4, 2.5}
+local iconNames = {"Hide", "Grid", "Lock", "Clear", "View", "Rotate", "Move", "Unbox", "Multi", "Truck", "Stack"}
+UILib.Icons = {}
+UILib.IconWeights = {}
+for i, name in ipairs(iconNames) do
+    UILib.Icons[name] = iconPaths[i]
+    UILib.IconWeights[name] = iconWeights[i]
+end
+function UILib.RegisterIcon(name, paths, weight)
+    assert(type(name)=="string" and type(paths)=="table", "RegisterIcon(name, paths, weight)")
+    UILib.Icons[name] = paths
+    UILib.IconWeights[name] = weight or 2.2
+end
+
+-- Backwards-compatible with your original script AND accepts icon names:
+-- UILib.ToolbarButton(toolbar, 1, "Grid", "Grid")
+function UILib.ToolbarButton(parent, slot, label, icon, weight)
+    local paths = type(icon)=="string" and UILib.Icons[icon] or icon
+    assert(type(paths)=="table", "Unknown icon: " .. tostring(icon))
+    local b = UILib.Element(parent, 4 + (slot-1)*34, 2, 34, 36, "", true)
+    b.Name, b.AutoButtonColor, b.BackgroundTransparency = label, false, 1
+    UILib.Icon(b, 5, 6, paths, ink, weight or (type(icon)=="string" and UILib.IconWeights[icon]) or 2.2)
+    return b
+end
+
+function UILib.SizeGrid(parent)
+    local cells = {}
+    local function edge(n) return math.floor(n*15.4 + .5) end
+    for y=1,20 do
+        for x=1,20 do
+            local l,t = edge(x-1), edge(y-1)
+            cells[#cells+1] = UILib.Element(parent, l, t, edge(x)-l-3, edge(y)-t-3)
         end
-        function tab:Button(title,callback)
-            return button(scroll,title,callback)
-        end
-        function tab:Toggle(title,value,callback)
-            local row=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,38),BackgroundColor3=C.panel,
-                BorderSizePixel=0}))
-            local text=label(row,title,12)
-            text.Position,text.Size=UDim2.fromOffset(10,3),UDim2.new(1,-68,1,-6)
-            local enabled=value==true
-            local switch=button(row,"",nil,{Size=UDim2.fromOffset(41,25)})
-            switch.Position=UDim2.new(1,-48,0,6)
-            local control={}
-            function control:Set(v,silent)
-                enabled=v==true
-                switch.Text=enabled and "ON" or "OFF"
-                switch.BackgroundColor3=enabled and C.accent or C.tile
-                if not silent and callback then callback(enabled) end
-            end
-            switch.Activated:Connect(function() control:Set(not enabled) end)
-            control:Set(enabled,true)
-            return control
-        end
-        function tab:Number(title,value,min,max,callback,allowBlank)
-            local row=round(create("Frame",scroll,{Size=UDim2.new(1,0,0,42),BackgroundColor3=C.panel,
-                BorderSizePixel=0}))
-            local text=label(row,title,12)
-            text.Position,text.Size=UDim2.fromOffset(10,3),UDim2.new(1,-172,1,-6)
-            local field=round(create("TextBox",row,{Size=UDim2.fromOffset(54,27),Position=UDim2.new(1,-96,0,7),
-                BackgroundColor3=C.bg,TextColor3=C.text,PlaceholderText=allowBlank and "All" or "0",
-                Text="",Font=Enum.Font.GothamMedium,TextSize=12,ClearTextOnFocus=false,BorderSizePixel=0}),4)
-            local minus=button(row,"−",nil,{Size=UDim2.fromOffset(29,27)})
-            minus.Position=UDim2.new(1,-130,0,7)
-            local plus=button(row,"+",nil,{Size=UDim2.fromOffset(29,27)})
-            plus.Position=UDim2.new(1,-35,0,7)
-            local current=value
-            local control={}
-            function control:Set(v,silent)
-                local n=tonumber(v)
-                if not n and allowBlank then current=nil; field.Text=""
-                else
-                    if not n or n~=n then n=tonumber(current) or min or 0 end
-                    current=math.clamp(n,min or -math.huge,max or math.huge)
-                    field.Text=tostring(current)
-                end
-                if not silent and callback then callback(current) end
-            end
-            field.FocusLost:Connect(function() control:Set(field.Text) end)
-            minus.Activated:Connect(function() control:Set((current or 0)-1) end)
-            plus.Activated:Connect(function() control:Set((current or 0)+1) end)
-            control:Set(value,true)
-            return control
-        end
-        return tab
     end
+    local surface = UILib.Element(parent, 0,0,306,305, "", true)
+    surface.Name, surface.BackgroundTransparency, surface.AutoButtonColor = "GridInput",1,false
+    surface.ZIndex=parent.ZIndex+2
+    return cells, surface
+end
+
+-- Reusable object API, so other scripts can create your exact toolbar with one call per button.
+local Window = {}
+Window.__index = Window
+local Button = {}
+Button.__index = Button
+
+local function paintButton(control)
+    if not control.Instance.Parent then return end
+    local color = control.Selected and activeColour or rgb(243,243,252)
+    if control.Hovered then color = control.Selected and activeHover or passiveHover end
+    if not control.Enabled or control.Window.Busy then color = rgb(107,107,137) end
+    for _, child in ipairs(control.Instance:GetChildren()) do
+        if child:IsA("Frame") then child.BackgroundColor3 = color end
+    end
+end
+
+function Button:SetSelected(value)
+    self.Selected = value == true
+    self.Instance:SetAttribute("Selected", self.Selected)
+    paintButton(self)
+    return self
+end
+function Button:SetEnabled(value)
+    self.Enabled = value == true
+    self.Instance.Active = self.Enabled
+    paintButton(self)
+    return self
+end
+function Button:SetTooltip(value)
+    self.Tooltip = tostring(value or "")
+    return self
+end
+function Button:Destroy()
+    self.Instance:Destroy()
+end
+
+-- Usage: local bar = UI:CreateWindow(); bar:Button("Grid", function() ... end)
+-- Or:    bar:Button({Icon="Grid", Tooltip="Size", Toggle=true, Callback=function(b) ... end})
+function Window:Button(config, callback)
+    if type(config)=="string" then config={Icon=config, Callback=callback} end
+    config = config or {}
+    local icon = config.Icon or config.IconName or "Grid"
+    local index = #self.Buttons + 1
+    local b = UILib.ToolbarButton(self.Toolbar, index, config.Tooltip or tostring(icon), config.Paths or icon, config.Weight)
+    local control = setmetatable({Window=self, Instance=b, Icon=icon,
+        Tooltip=config.Tooltip or tostring(icon), Selected=config.Selected==true,
+        Enabled=config.Enabled~=false, Hovered=false, Toggle=config.Toggle==true,
+        Callback=config.Callback or callback}, Button)
+    self.Buttons[index] = control
+    self.Toolbar.Size = px(8 + #self.Buttons*34,40)
+    b:SetAttribute("Selected", control.Selected)
+    paintButton(control)
+    b.MouseEnter:Connect(function()
+        if not control.Enabled or self.Busy then return end
+        control.Hovered = true
+        paintButton(control)
+        self.Tip.Text = control.Tooltip
+        self.Tip.Visible, self.Hint.Visible = true, false
+    end)
+    b.MouseLeave:Connect(function()
+        control.Hovered = false
+        paintButton(control)
+        if self.Tip.Text == control.Tooltip then
+            self.Tip.Visible = false
+            self.Hint.Visible = os.clock() < self.HintExpires
+        end
+    end)
+    b.Activated:Connect(function()
+        if not control.Enabled or self.Busy then return end
+        if control.Toggle then control:SetSelected(not control.Selected) end
+        control.Hovered = false
+        paintButton(control)
+        self.Tip.Visible = false
+        self.Hint.Visible = os.clock() < self.HintExpires
+        if type(control.Callback)=="function" then control.Callback(control) end
+    end)
+    return control
+end
+Window.CreateButton = Window.Button
+Window.AddButton = Window.Button
+
+function Window:Status(message, duration)
+    self.Hint.Text = tostring(message)
+    self.HintExpires = os.clock() + (duration or 2)
+    self.Hint.Visible = not self.Tip.Visible
+    local expires = self.HintExpires
+    task.delay(duration or 2, function()
+        if self.Gui.Parent and self.HintExpires == expires then self.Hint.Visible = false end
+    end)
+end
+function Window:SetBusy(value)
+    self.Busy = value == true
+    for _, b in ipairs(self.Buttons) do paintButton(b) end
+end
+function Window:SetVisible(value)
+    self.Gui.Enabled = value == true
+    return self
+end
+function Window:Toggle()
+    self.Gui.Enabled = not self.Gui.Enabled
+    return self.Gui.Enabled
+end
+function Window:Destroy()
+    self.Gui:Destroy()
+end
+function Window:SetScale(value)
+    self.Scale.Scale=math.clamp(tonumber(value) or 1, .25, 4)
+end
+function Window:SetPosition(value)
+    self.Toolbar.Position = value
+end
+
+function UILib:CreateWindow(config)
+    config = config or {}
+    local parent = config.Parent or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    local gui = UILib.Create("ScreenGui", parent, {Name=config.Name or "IconBarUI",
+        ResetOnSpawn=false, DisplayOrder=config.DisplayOrder or 12,
+        ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+    local bar = UILib.Element(gui,0,0,40,40)
+    bar.Name, bar.Active, bar.BackgroundColor3 = "Toolbar",true,toolbarColour
+    bar.AnchorPoint = Vector2.new(.5,1)
+    bar.Position = config.Position or UDim2.new(.5,0,1,-6)
+    local scale = UILib.Create("UIScale",bar,{Scale=config.Scale or 1})
+    local hint, tip = UILib.Tooltip(bar), UILib.Tooltip(bar)
+    hint.Visible,tip.Visible=false,false
+    local window = setmetatable({Gui=gui,Toolbar=bar,Scale=scale,Hint=hint,Tip=tip,
+        HintExpires=0,Buttons={},Busy=false,Connections={}},Window)
+    if config.ToggleKey then
+        local conn=game:GetService("UserInputService").InputBegan:Connect(function(key,processed)
+            if not processed and key.KeyCode == config.ToggleKey then window:Toggle() end
+        end)
+        window.Connections[#window.Connections+1]=conn
+    end
+    gui.Destroying:Connect(function()
+        for _,conn in ipairs(window.Connections) do conn:Disconnect() end
+    end)
     return window
 end
-return UI
+UILib.Window = UILib.CreateWindow
+
+-- Optional original 20x20 Size panel, with 15-degree rotation buttons.
+-- grid = window:CreateGrid({OnSize=function(cols,rows) end, OnRotate=function(deg) end})
+function Window:CreateGrid(config)
+    config=config or {}
+    local panel=UILib.Element(self.Gui,0,0,318,388)
+    panel.Name,panel.Visible,panel.Active="SizePanel",config.Visible==true,true
+    panel.BackgroundColor3=panelColour
+    panel.AnchorPoint=Vector2.new(0,.5)
+    local title=UILib.Element(panel,0,0,318,30,config.Title or "Size")
+    title.TextXAlignment,title.TextSize,title.TextColor3,title.BackgroundTransparency=
+        Enum.TextXAlignment.Center,14,rgb(249,249,255),1
+    local board=UILib.Element(panel,6,31,306,305)
+    board.BackgroundTransparency,board.ClipsDescendants=1,true
+    local dial=UILib.Element(panel,6,343,306,39)
+    dial.Name,dial.Active,dial.BackgroundTransparency="Rotation",true,1
+    local angleLabel=UILib.Element(dial,0,5,58,29,"Angle")
+    angleLabel.BackgroundTransparency=1
+    local minus=UILib.Element(dial,64,5,49,29,"−15°",true)
+    local plus=UILib.Element(dial,203,5,49,29,"+15°",true)
+    local zero=UILib.Element(dial,257,5,49,29,"Reset",true)
+    zero.TextColor3=rgb(196,190,255)
+    local degrees=UILib.TextBox(dial,{Name="Degrees",Position=px(118,5),Size=px(80,29),
+        BackgroundColor3=dark,BorderSizePixel=0,Font=Enum.Font.GothamBold,
+        TextSize=13,TextColor3=rgb(200,193,255),Text="0°",
+        ClearTextOnFocus=false,MultiLine=false},5)
+    local cells,surface=UILib.SizeGrid(board)
+    local grid={Frame=panel,Board=board,Cells=cells,Surface=surface,Degrees=degrees,
+        Columns=0,Rows=0,Angle=0}
+    local function paint(w,h,hover)
+        for i,c in ipairs(cells) do
+            local x,y=(i-1)%20+1,math.ceil(i/20)
+            c.BackgroundColor3=(x<=w and y<=h) and (hover and soft or selected) or idle
+        end
+    end
+    local function setAngle(value,notify)
+        local n=tonumber(value)
+        if not n or n~=n or math.abs(n)==math.huge then return end
+        grid.Angle=(math.floor((n%360)*100+.5)%36000)/100
+        degrees.Text=tostring(grid.Angle).."°"
+        if notify and type(config.OnRotate)=="function" then config.OnRotate(grid.Angle) end
+    end
+    minus.Activated:Connect(function() setAngle(grid.Angle-15,true) end)
+    plus.Activated:Connect(function() setAngle(grid.Angle+15,true) end)
+    zero.Activated:Connect(function() setAngle(0,true) end)
+    degrees.FocusLost:Connect(function()
+        local n=tonumber(degrees.Text:gsub("°%s*$",""))
+        if n then setAngle(n,true) else degrees.Text=tostring(grid.Angle).."°" end
+    end)
+    local function pick(position)
+        local p=position-board.AbsolutePosition
+        local size=board.AbsoluteSize
+        if size.X<=0 or size.Y<=0 then return end
+        local x=math.clamp(math.floor((p.X*306/size.X+1.5)/15.4)+1,1,20)
+        local y=math.clamp(math.floor((p.Y*305/size.Y+1.5)/15.4)+1,1,20)
+        return x,y
+    end
+    local guiService=game:GetService("GuiService")
+    surface.InputChanged:Connect(function(key)
+        if key.UserInputType==Enum.UserInputType.MouseMovement or key.UserInputType==Enum.UserInputType.Touch then
+            local x,y=pick(Vector2.new(key.Position.X,key.Position.Y)-guiService:GetGuiInset())
+            if x then paint(x,y,true) end
+        end
+    end)
+    surface.MouseLeave:Connect(function() paint(grid.Columns,grid.Rows,false) end)
+    surface.Activated:Connect(function(key)
+        local position
+        if key and key.UserInputType==Enum.UserInputType.Touch then
+            position=Vector2.new(key.Position.X,key.Position.Y)
+        else
+            position=game:GetService("UserInputService"):GetMouseLocation()
+        end
+        local x,y=pick(position-guiService:GetGuiInset())
+        if x then
+            grid.Columns,grid.Rows=x,y
+            paint(x,y,false)
+            if type(config.OnSize)=="function" then config.OnSize(x,y) end
+        end
+    end)
+    function grid:SetSize(x,y)
+        self.Columns=math.clamp(math.floor(tonumber(x) or 0),0,20)
+        self.Rows=math.clamp(math.floor(tonumber(y) or 0),0,20)
+        paint(self.Columns,self.Rows,false)
+    end
+    function grid:SetAngle(value) setAngle(value,false) end
+    function grid:SetVisible(value) panel.Visible=value==true end
+    function grid:Toggle() panel.Visible=not panel.Visible;return panel.Visible end
+    local scale=UILib.Create("UIScale",panel)
+    local function resize()
+        local s=self.Gui.AbsoluteSize
+        local k=math.clamp(math.min(s.X/388,s.Y/490),.25,1)
+        if s.X<1000 then k=math.min(k,s.Y/566) end
+        scale.Scale=k
+        panel.Position=px(0,math.floor(math.min(s.Y*.5,s.Y-(s.X<1000 and 363 or 274)*k)))
+    end
+    local conn=self.Gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+    self.Connections[#self.Connections+1]=conn
+    resize()
+    return grid
+end
+Window.Grid=Window.CreateGrid
+
+-- Optional original stack queue panel. No assumptions about your stacking logic.
+function Window:CreateQueue(config)
+    config=config or {}
+    local strip=UILib.Element(self.Toolbar,35,-84,312,78)
+    strip.Name,strip.BackgroundColor3,strip.Active,strip.Visible="StackQueue",panelColour,true,config.Visible==true
+    UILib.Icon(strip,11,8,{{1,5,9,1,17,5,9,9,1,5},{1,9,9,13,17,9},{1,13,9,17,17,13}},light)
+    local tally=UILib.Element(strip,37,4,186,26,"No stacks queued")
+    tally.BackgroundTransparency,tally.TextXAlignment=1,Enum.TextXAlignment.Left
+    local undo=UILib.Element(strip,234,4,70,26,"Undo",true)
+    undo.BackgroundTransparency,undo.TextXAlignment,undo.AutoButtonColor=1,Enum.TextXAlignment.Right,false
+    UILib.Create("UIPadding",undo,{PaddingRight=UDim.new(0,6)})
+    UILib.Icon(undo,6,5,{{6,2,2,6,6,10},{2,6,11,6,14,8,14,12,11,14,7,14}},muted)
+    local divider=UILib.Element(strip,10,33,292,1)
+    divider.BackgroundColor3=tile
+    local quantity=UILib.Element(strip,11,41,47,29,"Items")
+    quantity.BackgroundTransparency,quantity.TextXAlignment,quantity.TextColor3=1,Enum.TextXAlignment.Left,muted
+    local less=UILib.Element(strip,58,41,29,29,"−",true)
+    local more=UILib.Element(strip,150,41,29,29,"+",true)
+    less.TextSize,more.TextSize=17,17
+    local amount=UILib.TextBox(strip,{Name="ItemsPerStack",Position=px(90,41),Size=px(57,29),
+        BackgroundColor3=dark,BorderSizePixel=0,Font=Enum.Font.GothamBold,
+        TextSize=12,TextColor3=ink,PlaceholderColor3=light,PlaceholderText="All",
+        Text="",ClearTextOnFocus=false,ZIndex=strip.ZIndex+1},4)
+    local add=UILib.Element(strip,189,41,114,29,"Add stack",true)
+    add.AutoButtonColor,add.BackgroundColor3=false,selected
+    local queue={Frame=strip,Add=add,Undo=undo,Amount=amount,Tally=tally,Limit=0}
+    function queue:SetVisible(value)
+        strip.Visible=value==true
+        local offset=strip.Visible and -113 or -29
+        self._window.Hint.Position=UDim2.new(.5,0,0,offset)
+        self._window.Tip.Position=UDim2.new(.5,0,0,offset)
+    end
+    function queue:SetCounts(count,total)
+        count=math.max(0,math.floor(tonumber(count) or 0))
+        total=math.max(0,math.floor(tonumber(total) or 0))
+        tally.Text=count==0 and "No stacks queued" or ("%d %s  /  %d %s"):format(
+            count,count==1 and "stack" or "stacks",total,total==1 and "item" or "items")
+        undo.Active=count>0
+        undo.TextColor3=count==0 and rgb(117,118,146) or light
+    end
+    function queue:SetLimit(value)
+        self.Limit=math.max(0,math.floor(tonumber(value) or 0))
+        amount.Text=self.Limit>0 and tostring(self.Limit) or ""
+        if type(config.OnLimit)=="function" then config.OnLimit(self.Limit) end
+    end
+    queue._window=self
+    amount.FocusLost:Connect(function() queue:SetLimit(amount.Text) end)
+    less.Activated:Connect(function() queue:SetLimit(queue.Limit-1) end)
+    more.Activated:Connect(function() queue:SetLimit(queue.Limit+1) end)
+    add.Activated:Connect(function() if type(config.OnAdd)=="function" then config.OnAdd() end end)
+    undo.Activated:Connect(function() if type(config.OnUndo)=="function" then config.OnUndo() end end)
+    queue:SetVisible(config.Visible==true)
+    return queue
+end
+Window.Queue=Window.CreateQueue
+
+-- Optional original progress bar, with cancel callback.
+function Window:CreateProgress(config)
+    config=config or {}
+    local prog=UILib.Element(self.Gui,0,0,312,52)
+    prog.Name,prog.AnchorPoint,prog.Position="StackProgress",self.Toolbar.AnchorPoint,UDim2.new(.5,0,1,-51)
+    prog.Visible,prog.Active,prog.ZIndex,prog.BackgroundColor3=false,true,10,panelColour
+    local scale=UILib.Create("UIScale",prog)
+    local phase=UILib.Caption(prog,10,4,84,22,"Stacking",ink,12)
+    local count=UILib.Caption(prog,98,4,92,22,"",ink,12)
+    local percent=UILib.Caption(prog,194,4,42,22,"0%",light,12,true)
+    local eta=UILib.Caption(prog,172,27,64,20,"",light,11,true)
+    count.Font,eta.Font=Enum.Font.GothamMedium,Enum.Font.GothamMedium
+    local track=UILib.Element(prog,10,34,158,6)
+    track.BackgroundColor3=tile
+    local fill=UILib.Element(track,0,0,0,6)
+    fill.BackgroundColor3=light
+    local cancel=UILib.Element(prog,242,11,64,30,"Cancel",true)
+    cancel.AutoButtonColor=false
+    local progress={Frame=prog,Phase=phase,Count=count,Percent=percent,ETA=eta,Cancel=cancel,Fill=fill}
+    function progress:SetVisible(value) prog.Visible=value==true end
+    function progress:SetPhase(value) phase.Text=tostring(value) end
+    function progress:Update(current,total,secondsLeft)
+        current=tonumber(current) or 0; total=math.max(1,tonumber(total) or 1)
+        local fraction=math.clamp(current/total,0,1)
+        count.Text=("%d / %d"):format(current,total)
+        percent.Text=math.floor(fraction*100).."%"
+        fill.Size=UDim2.new(fraction,0,1,0)
+        eta.Text=secondsLeft and (tostring(secondsLeft).."s left") or ""
+    end
+    cancel.Activated:Connect(function() if type(config.OnCancel)=="function" then config.OnCancel() end end)
+    local function align()
+        local k=self.Scale.Scale
+        scale.Scale=k
+        prog.Position=UDim2.new(.5,0,1,-math.ceil(6+46*k))
+    end
+    local conn=self.Scale:GetPropertyChangedSignal("Scale"):Connect(align)
+    self.Connections[#self.Connections+1]=conn
+    align()
+    return progress
+end
+Window.Progress=Window.CreateProgress
+
+return UILib
